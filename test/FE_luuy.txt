@@ -1,0 +1,132 @@
+1. ĐĂNG KÍ/ĐĂNG NHẬP (Từ Front-End):
+|_____SIGNUP (POST /auth/signup): 
+|  Request:
+|  {
+|    "username": "string (bắt buộc)",
+|    "password": "string (bắt buộc)",
+|    "age": "integer (tùy chọn)",
+|    "preferred_pronoun": "string (tùy chọn - VD: Cậu, Anh, Em)" // Thay vì gender
+|  }
+|
+|  Response từ Backend:
+|       {
+|  "user_id": "string",
+|  "player_id": "string (UUID - lưu để dùng sau)"
+| }
+|          
+|_____SIGNIN (POST /auth/signin):
+|  Request:
+       {
+  "username": "string (bắt buộc)",
+  "password": "string (bắt buộc)"
+  }
+|
+|  Response từ Backend:
+|       {
+|  "player_id": "string (UUID - lưu để dùng sau)",
+|  "username": "string",
+|  "nickname": "string hoặc null",
+|  "age": "integer hoặc null",
+|  "preferred_pronoun": "string hoặc null",
+|  "healing_goal": "string hoặc null",
+|  "bonding_level": "integer hoặc null"
+| }
+|
+|_____START_SESSION (POST /session/start):
+|  Request:
+|       {
+|  "player_id": "string (UUID - từ SIGNIN)"
+| }
+|
+|  Response từ Backend:
+|       {
+|  "session_id": "string (UUID - lưu để gửi messages)"
+| }
+|
+|  ⚠️ Lưu ý: Sau khi SIGNIN thành công, gọi /session/start để lấy session_id
+|           Dùng player_id + session_id cho các lần truyền thoại sau
+
+2. Truyền thoại (từ FrontEnd):
+|_____SEND_MESSAGE (POST /chat hoặc /chat/stream):
+|       {
+|  "player_id": "string (UUID - bắt buộc)",
+|  "session_id": "string (UUID - bắt buộc)",
+|  "text": "string (bắt buộc) - Nội dung tin nhắn",
+|  "input_mode": "string (tùy chọn, mặc định: 'text') - 'text' hoặc 'voice'",
+|  "is_system_event": "boolean (tùy chọn, mặc định: false) - Sự kiện hệ thống"
+| }
+|
+|  Ví dụ:
+|  {
+|    "player_id": "12345678-1234-1234-1234-123456789012",
+|    "session_id": "87654321-4321-4321-4321-210987654321",
+|    "text": "Em cảm thấy buồn vì kỳ thi thất bại",
+|    "input_mode": "text"
+|  }
+
+3. 3. Truyền thoại (từ BackEnd):
+|_____RESPONSE_STREAMING (GET /chat/stream):
+|  Định dạng: Server-Sent Events (text/event-stream)
+|  
+|  1. Token chunk (Nhận liên tục để gõ chữ rẹt rẹt):
+|  {
+|    "type": "token",
+|    "text": "Mình"
+|  }
+|  
+|  2. Metadata chunk (Thường được gửi ở cuối hoặc đầu luồng):
+|  {
+|    "type": "metadata",
+|    "session_id": "string",
+|    "agent_data": {
+|      "tone": "empathetic",
+|      "intent": "validate_emotion"
+|    },
+|    "map_command": {      // ĐÃ BỔ SUNG ĐỂ UNITY ĐỔI CẢNH!
+|      "map_theme": "rainy",
+|      "music_track": "sad_general",
+|      "effects": []
+|    }
+|  }
+|  
+|  3. End signal (Báo cho Unity biết AI đã nói xong):
+|  {
+|    "type": "done"
+|  }
+|
+|  Tone options: empathetic | casual | crisis | motivating | deep
+|  Intent options: validate_emotion | collect_profile | referral_suggest | coping_skill
+|  Map theme: normal | rainy | bit_sunny | dark
+|  Music track: normal | sad_general | sad_that_tinh | joy | motivated
+
+
+2. TRẢI NGHIỆM 
+3. 
+
+
+
+Viewed memory_service.py:1-547
+
+Trong dự án này, **mem0** đóng vai trò là "bộ não" quản lý trí nhớ của hệ thống AI trị liệu ("Thấu Cảm"). Nó chịu trách nhiệm lưu trữ, trích xuất và tìm kiếm ngữ cảnh dựa trên ý nghĩa (semantic search) để AI có thể hiểu và phản hồi người dùng một cách nhất quán và cá nhân hóa nhất.
+
+Cụ thể, `mem0` được triển khai qua `MemoryService` để quản lý **3 tầng bộ nhớ** chính:
+
+### 1. Bộ nhớ Ngắn hạn (Short-term / Session Memory)
+*   **Mục đích:** Ghi nhớ các diễn biến trong ngay trong cuộc hội thoại hiện tại.
+*   **Hoạt động:** Sử dụng `user_id` kết hợp với `run_id` (session ID). Giúp AI giữ được mạch câu chuyện mà không bị "quên" những gì người dùng vừa nói cách đó vài câu.
+
+### 2. Bộ nhớ Bền vững (Persistent Memory / User Profile)
+*   **Mục đích:** Lưu trữ hồ sơ lâu dài về người dùng (như tên, nghề nghiệp, sở thích, tính cách, hoặc các vấn đề tâm lý cốt lõi).
+*   **Hoạt động:** Những thông tin này tồn tại xuyên suốt qua nhiều ngày, nhiều tháng. Khi bạn quay lại trò chuyện sau một thời gian, AI vẫn sẽ biết bạn là ai và bạn đang gặp vấn đề gì.
+
+### 3. Bộ nhớ Dài hạn (Long-term / Therapeutic Archive)
+*   **Mục đích:** Lưu lại các sự kiện trị liệu quan trọng hoặc các khoảnh khắc "breakthrough".
+*   **Ứng dụng đặc biệt (CBT Evidence):** Được dùng để tìm kiếm các **"bằng chứng phản bác" (Counter-evidence)**. 
+    *   *Ví dụ:* Nếu người dùng nói "Tôi luôn luôn thất bại", hệ thống sẽ dùng `mem0` để tìm trong quá khứ những lúc người dùng đã thành công để phản bác lại suy nghĩ tiêu cực đó theo phương pháp nhận thức hành vi (CBT).
+
+### Công nghệ bên dưới:
+*   **Vector Database:** Sử dụng **Qdrant** (chế độ local/disk) khi phát triển và hỗ trợ chuyển sang **Supabase (pgvector)** khi chạy thực tế.
+*   **Embedding:** Sử dụng model `all-MiniLM-L6-v2` (HuggingFace) để biến câu chữ thành vector số học, cho phép tìm kiếm theo ngữ nghĩa thay vì chỉ tìm từ khóa đơn thuần.
+*   **LLM Inference:** Sử dụng LLM (qua FPT AI hoặc OpenAI) để tự động trích xuất (infer) các thông tin quan trọng từ câu chat của người dùng thành các "fact" gọn gàng để lưu trữ.
+
+Bạn có thể xem chi tiết cách nó được cấu hình tại file [memory_service.py](file:///g:/Cuộc%20thi/Hackathon%20-%202026/demo1/backend/core/memory_service.py).
